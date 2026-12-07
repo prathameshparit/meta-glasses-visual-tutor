@@ -394,3 +394,18 @@ Append new entries. Do not rewrite failed results after a fix; create a new entr
   - Signing expiry/refresh: deferred to Milestone 14 by D-010.
 - Result: PASS — Milestone 3 complete; Milestone 4 may begin.
 - Evidence: physical-device launch confirmation and prior build-artifact inspection.
+
+## T-20261207-01 — Laptop USB detection of Ray-Ban Meta charging case
+
+- Milestone: 4
+- Date/time and timezone: 2026-12-07, Asia/Calcutta
+- Tester: Codex
+- Preconditions: user connected the laptop to the Ray-Ban Meta glasses charging case by USB.
+- Steps:
+  1. Query present Windows Plug and Play USB and Bluetooth devices.
+  2. Inspect generic USB composite-device descriptors.
+- Expected: Windows reports a device that identifies as Meta, Ray-Ban, wearable glasses, or a charging case.
+- Actual: Windows did not report such a device. The two generic USB composite devices identify as `2.4G` and `USB2.0 HD UVC WebCam`; they are not the glasses or the case.
+- Result: FAIL — no USB data device for the glasses/case was detected.
+- Evidence: local Windows PnP query; no device serial or Bluetooth identifiers recorded.
+- Follow-up: no laptop USB connection is required for the current architecture. The iPhone, Meta AI app, and Meta DAT SDK provide the supported glasses connection. Treat the case cable as power-only unless Windows later shows a Meta device.
