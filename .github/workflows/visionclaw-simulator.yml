@@ -1,0 +1,53 @@
+name: VisionClaw simulator check
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  simulator:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - name: Fetch original VisionClaw
+        run: |
+          git clone https://github.com/Intent-Lab/VisionClaw.git visionclaw
+          git -C visionclaw checkout 3f39807058c5ddf9faf763de3cbc70aa0b5f6fad
+          cp visionclaw/samples/CameraAccess/CameraAccess/Secrets.swift.example visionclaw/samples/CameraAccess/CameraAccess/Secrets.swift
+          python3 -c 'from pathlib import Path; p=Path("visionclaw/samples/CameraAccess/CameraAccess/OpenClaw/LiveKitSession.swift"); s=p.read_text(); s=s.replace("track = LocalVideoTrack.createBufferTrack(", "track = await LocalVideoTrack.createBufferTrack(").replace("track = LocalVideoTrack.createCameraTrack(", "track = await LocalVideoTrack.createCameraTrack("); p.write_text(s)'
+      - name: Build original app for iOS Simulator
+        run: |
+          set -euo pipefail
+          xcodebuild build \
+            -project visionclaw/samples/CameraAccess/CameraAccess.xcodeproj \
+            -scheme CameraAccess -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO
+      - name: Save simulator app
+        run: |
+          mkdir -p output
+          ditto -c -k --sequesterRsrc --keepParent build/Build/Products/Debug-iphonesimulator/CameraAccess.app output/CameraAccess-simulator.zip
+      - name: Launch and capture screen
+        timeout-minutes: 4
+        run: |
+          set -euo pipefail
+          DEVICE_ID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(x["udid"] for a in d["devices"].values() for x in a if "iPhone" in x["name"]))')
+          xcrun simctl boot "$DEVICE_ID" || true
+          xcrun simctl bootstatus "$DEVICE_ID" -b
+          APP=build/Build/Products/Debug-iphonesimulator/CameraAccess.app
+          BUNDLE_ID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
+          xcrun simctl install "$DEVICE_ID" "$APP"
+          xcrun simctl launch "$DEVICE_ID" "$BUNDLE_ID"
+          sleep 8
+          mkdir -p output
+          xcrun simctl io "$DEVICE_ID" screenshot output/visionclaw-start.png
+          xcrun simctl terminate "$DEVICE_ID" "$BUNDLE_ID"
+          xcrun simctl launch "$DEVICE_ID" "$BUNDLE_ID" -openSettings
+          sleep 4
+          xcrun simctl io "$DEVICE_ID" screenshot output/visionclaw-settings.png
+          ditto -c -k --sequesterRsrc --keepParent "$APP" output/CameraAccess-simulator.zip
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: visionclaw-simulator-check
+          path: output/
+          if-no-files-found: warn
