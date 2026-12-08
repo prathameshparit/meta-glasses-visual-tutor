@@ -26,25 +26,41 @@ jobs:
         run: |
           mkdir -p output
           ditto -c -k --sequesterRsrc --keepParent build/Build/Products/Debug-iphonesimulator/CameraAccess.app output/CameraAccess-simulator.zip
-      - name: Launch and capture screen
-        timeout-minutes: 4
+      - name: Boot simulator
+        timeout-minutes: 5
         run: |
           set -euo pipefail
           DEVICE_ID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(x["udid"] for a in d["devices"].values() for x in a if "iPhone" in x["name"]))')
-          xcrun simctl boot "$DEVICE_ID" || true
+          echo "DEVICE_ID=$DEVICE_ID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$DEVICE_ID"
           xcrun simctl bootstatus "$DEVICE_ID" -b
+      - name: Install VisionClaw
+        timeout-minutes: 4
+        run: |
+          set -euo pipefail
           APP=build/Build/Products/Debug-iphonesimulator/CameraAccess.app
           BUNDLE_ID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
+          echo "BUNDLE_ID=$BUNDLE_ID" >> "$GITHUB_ENV"
+          echo "Installing simulator app"
           xcrun simctl install "$DEVICE_ID" "$APP"
+          echo "Simulator installation completed"
+      - name: Launch VisionClaw
+        timeout-minutes: 2
+        run: |
+          set -euo pipefail
+          echo "Launching $BUNDLE_ID"
           xcrun simctl launch "$DEVICE_ID" "$BUNDLE_ID"
+          echo "Simulator launch completed"
+      - name: Capture VisionClaw screens
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
           sleep 8
-          mkdir -p output
           xcrun simctl io "$DEVICE_ID" screenshot output/visionclaw-start.png
           xcrun simctl terminate "$DEVICE_ID" "$BUNDLE_ID"
           xcrun simctl launch "$DEVICE_ID" "$BUNDLE_ID" -openSettings
           sleep 4
           xcrun simctl io "$DEVICE_ID" screenshot output/visionclaw-settings.png
-          ditto -c -k --sequesterRsrc --keepParent "$APP" output/CameraAccess-simulator.zip
       - uses: actions/upload-artifact@v4
         if: always()
         with:
