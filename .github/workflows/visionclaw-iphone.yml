@@ -1,0 +1,48 @@
+name: Build VisionClaw iPhone IPA
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-unsigned-ipa:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - name: Fetch VisionClaw source
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone https://github.com/Intent-Lab/VisionClaw.git visionclaw
+          git -C visionclaw checkout 3f39807058c5ddf9faf763de3cbc70aa0b5f6fad
+          cp visionclaw/samples/CameraAccess/CameraAccess/Secrets.swift.example visionclaw/samples/CameraAccess/CameraAccess/Secrets.swift
+          python3 -c 'from pathlib import Path; p=Path("visionclaw/samples/CameraAccess/CameraAccess/OpenClaw/LiveKitSession.swift"); s=p.read_text(); s=s.replace("track = LocalVideoTrack.createBufferTrack(", "track = await LocalVideoTrack.createBufferTrack(").replace("track = LocalVideoTrack.createCameraTrack(", "track = await LocalVideoTrack.createCameraTrack("); p.write_text(s)'
+      - name: Build unsigned iPhone app
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild build \
+            -project visionclaw/samples/CameraAccess/CameraAccess.xcodeproj \
+            -scheme CameraAccess -configuration Debug \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+      - name: Package unsigned IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP=build/Build/Products/Debug-iphoneos/CameraAccess.app
+          test -f "$APP/Info.plist"
+          test -f "$APP/CameraAccess"
+          /usr/bin/file "$APP/CameraAccess" | grep -q 'arm64'
+          mkdir -p package/Payload output
+          ditto --rsrc --extattr "$APP" package/Payload/CameraAccess.app
+          (cd package && zip -qry ../output/VisionClaw-unsigned.ipa Payload)
+          unzip -l output/VisionClaw-unsigned.ipa | grep -q 'Payload/CameraAccess.app/Info.plist'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: visionclaw-iphone-unsigned
+          path: output/VisionClaw-unsigned.ipa
+          if-no-files-found: error
